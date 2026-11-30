@@ -112,8 +112,8 @@ const CATS = {
   },
 };
 const STATUS = ["Reported", "Seen", "In progress", "Fixed"];
-const YES = ["haan", "han", "ha ", "ji", "sahi", "theek", "yes", "ok", "हाँ", "हां", "सही"],
-  NO = ["nahi", "nahin", "galat", "no", "नहीं", "badlo"];
+const YES = ["haan", "han", "ha", "ji", "sahi", "theek", "yes", "ok", "okay", "हाँ", "हां", "हा", "जी", "सही", "ठीक", "बिल्कुल"],
+  NO = ["nahi", "nahin", "galat", "no", "नहीं", "नही", "गलत", "ग़लत", "badlo", "बदलो"];
 const ABUSE = ["chor", "harami", "kutta", "bhrasht neta", "idiot", "चोर", "हरामी"];
 const lsGet = (k, d) => {
   try {
@@ -219,7 +219,7 @@ const tr = (hi, en) => (S.lang === "en" ? en : hi);
 const norm = (t) =>
   t
     .toLowerCase()
-    .replace(/[^\p{L}\p{N} ]/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N} ]/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 function lev(a, b) {
@@ -249,11 +249,12 @@ function matchWards(text) {
     return { w, score: best };
   }).sort((a, b) => b.score - a.score);
 }
-const isYes = (t) => {
+const hasWord = (t, list) => {
   t = " " + norm(t) + " ";
-  return YES.some((y) => t.includes(" " + y.trim() + " ") || t.includes(y.trim())) && !isNo(t);
+  return list.some((w) => t.includes(" " + w + " "));
 };
-const isNo = (t) => NO.some((n) => norm(t).includes(n));
+const isNo = (t) => hasWord(t, NO);
+const isYes = (t) => hasWord(t, YES) && !isNo(t);
 function detectCat(t) {
   t = norm(t);
   let best = null,
@@ -268,20 +269,113 @@ function detectCat(t) {
   return best;
 }
 const speakLang = (t) =>
-  /[\u0900-\u097F]/.test(t) ? "hi" : /\b(the|is|not|water|road|since)\b/i.test(t) ? "en" : "hi";
+  /[\u0900-\u097F]/.test(t) ? "hi" : /\b(the|is|not|since|please|where|problem)\b/i.test(t) ? "en" : "hi";
 
 // ---------- voice ----------
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null,
   silence = null;
+// ---------- Hinglish -> Devanagari so the Hindi voice reads it with a proper accent ----------
+const DICT = {
+  namaste:"नमस्ते", main:"मैं", mai:"मैं", meri:"मेरी", mera:"मेरा", awaaz:"आवाज़", hoon:"हूँ", hain:"हैं", hai:"है", ho:"हो",
+  bataiye:"बताइए", batayein:"बताएँ", boliye:"बोलिए", aap:"आप", aapki:"आपकी", aapke:"आपके", aapne:"आपने", kahan:"कहाँ",
+  rehte:"रहते", apni:"अपनी", apna:"अपना", samasya:"समस्या", samasyayein:"समस्याएँ", jaise:"जैसे", hamari:"हमारी",
+  hamara:"हमारा", gali:"गली", mein:"में", paani:"पानी", pani:"पानी", nahi:"नहीं", nahin:"नहीं", aa:"आ", raha:"रहा",
+  rahi:"रही", rahe:"रहे", kya:"क्या", yeh:"यह", ye:"ये", kis:"किस", kisi:"किसी", kisko:"किसको", tarah:"तरह", ki:"की",
+  ka:"का", ke:"के", ko:"को", se:"से", par:"पर", tak:"तक", bhi:"भी", hi:"ही", aur:"और", ya:"या", kuch:"कुछ",
+  bhej:"भेज", kaha:"कहा", kar:"कर", doon:"दूँ", post:"पोस्ट", haan:"हाँ", ji:"जी", theek:"ठीक", sahi:"सही",
+  galat:"ग़लत", kripya:"कृपया", dhanyavaad:"धन्यवाद", dobara:"दोबारा", chunein:"चुनें", likhein:"लिखें",
+  ilaka:"इलाका", ilake:"इलाके", shikayat:"शिकायत", sadak:"सड़क", kachra:"कचरा", kachre:"कचरे", gaddha:"गड्ढा",
+  ghar:"घर", number:"नंबर", din:"दिन", hafte:"हफ़्ते", subah:"सुबह", band:"बंद", khulti:"खुलती", aayi:"आई",
+  aayin:"आईं", aaya:"आया", gandha:"गंदा", tanki:"टंकी", tanki:"टंकी", dukan:"दुकान", ration:"राशन", school:"स्कूल",
+  teacher:"टीचर", clinic:"क्लिनिक", streetlight:"स्ट्रीटलाइट", park:"पार्क", mukhya:"मुख्य", bada:"बड़ा", paas:"पास",
+  neta:"नेता", office:"ऑफ़िस", kaam:"काम", hua:"हुआ", hui:"हुई", huin:"हुईं", network:"नेटवर्क", online:"ऑनलाइन",
+  save:"सेव", aate:"आते", ward:"वार्ड", parshad:"पार्षद", nagar:"नगर", nigam:"निगम", vibhag:"विभाग", safai:"सफ़ाई",
+  khadya:"खाद्य", swasthya:"स्वास्थ्य", mla:"एमएलए", mp:"एमपी", report:"रिपोर्ट", card:"कार्ड", average:"औसत",
+  malviya:"मालवीय", extension:"एक्सटेंशन", vaishali:"वैशाली", mansarovar:"मानसरोवर", sanganer:"सांगानेर",
+  padosiyon:"पड़ोसियों", dikh:"दिख", shor:"शोर", zyada:"ज़्यादा", shaant:"शांत", jagah:"जगह", jayein:"जाएँ",
+  ab:"अब", buttons:"बटन", neeche:"नीचे", ijazat:"इजाज़त", mili:"मिली", browser:"ब्राउज़र", is:"इस", ise:"इसे",
+  hum:"हम", khol:"खोल", mujhe:"मुझे", abhi:"अभी", liye:"लिए", wapas:"वापस", yahan:"यहाँ", chahiye:"चाहिए",
+  sakte:"सकते", bahut:"बहुत", koi:"कोई", sab:"सब", jab:"जब", tab:"तब", dikhta:"दिखता", ginega:"गिनेगा",
+  hamare:"हमारे", saamne:"सामने", bijli:"बिजली", khamba:"खंभा", gaadi:"गाड़ी", gadi:"गाड़ी", sadkein:"सड़कें", mohalla:"मोहल्ला",
+  aaye:"आए", aayein:"आईं", jaldi:"जल्दी", pareshaan:"परेशान", saaf:"साफ़", gandagi:"गंदगी", andhera:"अँधेरा", batti:"बत्ती", raasta:"रास्ता",
+  samajh:"समझ", aaya:"आया", ginti:"गिनती", dhyan:"ध्यान", gaya:"गया", gayi:"गई", toot:"टूट", wala:"वाला",
+};
+const IV = [["aa","आ","ा"],["ai","ऐ","ै"],["au","औ","ौ"],["ee","ई","ी"],["ii","ई","ी"],["oo","ऊ","ू"],["uu","ऊ","ू"],
+  ["ei","ए","े"],["a","अ",""],["i","इ","ि"],["u","उ","ु"],["e","ए","े"],["o","ओ","ो"]];
+const CV = [["chh","छ"],["ch","च"],["kh","ख"],["gh","घ"],["th","थ"],["dh","ध"],["ph","फ"],["bh","भ"],["sh","श"],
+  ["jh","झ"],["k","क"],["g","ग"],["j","ज"],["t","त"],["d","द"],["n","न"],["m","म"],["p","प"],["b","ब"],["y","य"],
+  ["r","र"],["l","ल"],["v","व"],["w","व"],["s","स"],["h","ह"],["f","फ"],["z","ज़"],["q","क"],["c","क"],["x","क्स"]];
+function wordToDev(w) {
+  const lw = w.toLowerCase();
+  if (DICT[lw]) return DICT[lw];
+  let out = "", i = 0, afterCons = false;
+  while (i < lw.length) {
+    let hit = IV.find(([r]) => lw.startsWith(r, i));
+    if (hit) {
+      const last = i + hit[0].length >= lw.length;
+      if (afterCons) {
+        // word-final single "a" after a consonant is a long aa in Hinglish (kachra -> कचरा)
+        out += (hit[0] === "a" || hit[0] === "i") && last && lw.length > 2 ? (hit[0] === "a" ? "ा" : "ी") : hit[2];
+      } else out += hit[1];
+      i += hit[0].length;
+      afterCons = false;
+      if (["ai","ei","oo"].includes(hit[0]) && lw[i] === "n" && i + 1 === lw.length) { out += hit[0] === "oo" ? "ँ" : "ं"; i++; }
+      continue;
+    }
+    hit = CV.find(([r]) => lw.startsWith(r, i));
+    if (hit) {
+      if (afterCons && out.endsWith(hit[1])) out += "्" + hit[1];
+      else out += hit[1];
+      i += hit[0].length;
+      afterCons = true;
+      continue;
+    }
+    out += lw[i++];
+    afterCons = false;
+  }
+  return out;
+}
+const toDev = (t) => t.replace(/\(demo\)/gi, "").replace(/[A-Za-z]+/g, wordToDev);
+
+// ---------- voice selection and queued speech ----------
+let VOICES = [], speakToken = 0;
+function loadVoices() {
+  try { VOICES = speechSynthesis.getVoices() || []; } catch { VOICES = []; }
+}
+loadVoices();
+try { speechSynthesis.onvoiceschanged = loadVoices; } catch {}
+function pickVoice(lang) {
+  const base = lang.slice(0, 2).toLowerCase();
+  const pool = VOICES.filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(base));
+  const exact = pool.filter((v) => v.lang.replace("_", "-").toLowerCase() === lang.toLowerCase());
+  const list = exact.length ? exact : pool;
+  return list.find((v) => /natural|neural|online|google|swara|madhur|lekha|neerja|prabhat/i.test(v.name)) || list[0] || null;
+}
 function say(text, show = true) {
   if (show) S.log.push({ t: text });
   try {
+    const hi = S.lang !== "en";
+    const lang = hi ? "hi-IN" : "en-IN";
+    const spoken = hi ? toDev(text) : text;
+    // one utterance per sentence: flowing speech, and avoids Chrome cutting off long text
+    const parts = spoken.split(/(?<=[।.?!])\s+/).map((s) => s.trim()).filter(Boolean);
+    const voice = pickVoice(lang);
+    if (!voice && hi) setHint("Is device mein Hindi voice install nahi hai. Settings > Language > Text-to-speech mein Hindi voice jodein.");
+    const my = ++speakToken;
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = S.lang === "en" ? "en-IN" : "hi-IN";
-    u.rate = 0.9;
-    speechSynthesis.speak(u);
+    // short pause after cancel(): speaking immediately after cancel() is silently dropped in Chrome
+    setTimeout(() => {
+      if (my !== speakToken) return;
+      for (const p of parts) {
+        const u = new SpeechSynthesisUtterance(p);
+        u.lang = lang;
+        if (voice) u.voice = voice;
+        u.rate = 0.95;
+        u.pitch = 1;
+        speechSynthesis.speak(u);
+      }
+    }, 80);
   } catch {}
   return text;
 }
@@ -416,10 +510,10 @@ function handle(raw, lowConf) {
   }
 }
 function commandOf(t) {
-  if (/feed|samasya suchi/.test(t)) return () => go("feed");
+  if (/feed|samasya suchi|फीड|समस्या सूची/.test(t)) return () => go("feed");
   if (/report card|रिपोर्ट कार्ड/.test(t)) return () => go("card");
-  if (/dobara|again|repeat/.test(t)) return replay;
-  if (/wapas|back|ghar|home/.test(t)) return () => go(S.ward ? "report" : "ward");
+  if (/dobara|again|repeat|दोबारा|फिर से/.test(t)) return replay;
+  if (/wapas|back|ghar|home|वापस|घर/.test(t)) return () => go(S.ward ? "report" : "ward");
   return null;
 }
 function pickWard(text) {
